@@ -1,0 +1,32 @@
+# MPLAB X 編譯產物與每台電腦各自產生的檔案
+build/
+dist/
+debug/
+**/nbproject/private/
+**/nbproject/Makefile-*
+**/nbproject/Package-*.bash
+*.hex
+*.elf
+*.cof
+*.map
+*.obj
+*.p1
+*.d
+*.lst
+*.sym
+*.sdb
+*.rlf
+*.hxl
+*.cmf
+funclist
+disassembly/
+
+# 主機單元測試產物
+tests/*.exe
+*.o
+
+# 編輯器 / 系統
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
