@@ -21,6 +21,8 @@
 #include "clock_setting.h"
 #include "tick_timer.h"
 
+#if CLOCK_HW_PRESENT   /* 沒有棋鐘硬體時改用 chess_clock_headless.c */
+
 static volatile uint8_t s_pending_ticks;      /* ISR 累加、主迴圈取走（飽和不溢位） */
 
 static ClockState     s_state;
@@ -422,3 +424,5 @@ const PlayerTimer_t *Clock_GetPlayerTimer(uint8_t player)
 {
     return timer_of((Player)player);
 }
+
+#endif /* CLOCK_HW_PRESENT */

@@ -8,7 +8,7 @@
 以下清單只在「另開新的 MPLAB X 專案」時才需要：
 
 
-- Source Files（9）：`i2c.c` `lcd_i2c.c` `buzzer.c` `buttons.c` `player_timer.c` `clock_display.c` `clock_setting.c` `chess_clock.c` `tick_timer.c`
+- Source Files（10）：`chess_clock_headless.c`（`CLOCK_HW_PRESENT=0` 才有內容）+ `i2c.c` `lcd_i2c.c` `buzzer.c` `buttons.c` `player_timer.c` `clock_display.c` `clock_setting.c` `chess_clock.c` `tick_timer.c`
 - Header Files（16）：`hw_config.h` `clock_types.h` `clock_config.h` `display_config.h` `i2c_config.h` `lcd_config.h` `buzzer_config.h`
   `i2c.h` `lcd_i2c.h` `buzzer.h` `buttons.h` `player_timer.h` `clock_display.h` `clock_setting.h` `chess_clock.h` `tick_timer.h`
 - **不要帶**（只屬於單機測試）：`main.c` `main_config.h` `config_bits.c` `debug_uart.*` `diag.*`。
@@ -94,6 +94,7 @@ void main(void) {
 - 畫面字串：`display_config.h`。
 
 編譯選項：
+- `CLOCK_HW_PRESENT=0`：沒有棋鐘硬體時改用 `chess_clock_headless.c` 替身。API 完全相同：開機就是黑方回合，`Clock_IsRunning()` 永遠為 1，合法換邊、違規不換，沒有計時和畫面。`go_board.X` 的 `no_clock` 組態已設好。
 - `CLOCK_AUTO_CONFIRM=1`：拍鐘直接換邊（單機測試用）。
 - `BUZZER_SOFT_TONE=0`：不用 Timer2 中斷，低頻音改成 1953 Hz。
 

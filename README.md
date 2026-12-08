@@ -18,18 +18,33 @@ PIC18F4520 + XC8。9×9 WS2812B 棋盤、搖桿落子、規則判斷（提子／
 2. MPLAB X → **File → Open Project** → 選 `go_board.X`。
 3. 第一次打開時，MPLAB X 會自動產生 `nbproject/Makefile-*`。這些檔不進 git，所以每台電腦會各自產生，屬於正常現象。
 4. 如果編譯器不是 XC8 v2.46，到 Project Properties → Conf → Compiler Toolchain 選擇。
-5. **Clean and Build** → **Make and Program Device**。
-6. 不用調整的開機預設是 `10 秒 + 10 秒 × 2`。開機後按 RB2 開局，再按搖桿落子，棋鐘會自動換邊。
+5. **選組態**：MPLAB X 上方工具列的下拉選單（預設顯示 `default`），依手上的材料選，見下表。
+6. **Clean and Build** → **Make and Program Device**。
+
+### 手上材料不同，選不同的組態
+
+各組材料分開放，不是每個人都有全套硬體，所以 `go_board.X` 有兩個組態。**`main.c` 完全一樣，不用改程式**，只要切換下拉選單。
+
+| 你手上有 | 選 | 行為 |
+| --- | --- | --- |
+| 燈條 + 搖桿，**沒有** LCD / 按鍵 / 蜂鳴器 | **`no_clock`** | 開機就能下、黑先，合法換邊、違規不換；沒有計時、畫面和聲音。棋鐘換成替身 `clock/chess_clock_headless.c` |
+| 全套（燈條 + 搖桿 + 棋鐘材料） | **`default`** | 完整版：開機進設定畫面，預設 `10 秒 + 10 秒 × 2`，按 RB2 開局，再按搖桿落子，棋鐘自動換邊 |
+| 只有棋鐘材料（LCD + 4 鍵 + 蜂鳴器） | 改開 **`clock_test.X`** | 棋鐘單機測試，用 RB4 / RB1 當拍鐘鍵，不需要棋盤 |
+
+- 選了哪個組態只存在自己電腦（`nbproject/private/`），不會進 git，不會影響別人。
+- ⚠ 沒有棋鐘材料卻燒 `default`：開機停在設定畫面，沒有 RB2 可以按，**搖桿會下不了子**。這時請改選 `no_clock`。
+- 最後 Demo 和整合測試，要把材料接在同一塊板子上，燒 `default`。
 
 專案設定（已存在 `nbproject/configurations.xml`，**請不要改**）：
 - 最佳化等級 **2**：燈條組語時序是在這個等級下調好的。
 - include 路徑 `../clock`。
+- `no_clock` 組態多一個巨集 `CLOCK_HW_PRESENT=0`。
 
 ## 2. 資料夾與負責人
 
 | 路徑 | 內容 | 負責 |
 | --- | --- | --- |
-| `go_board.X/` | **全組整合主程式**（`main.c`：燈條、搖桿、棋盤、主迴圈）+ MPLAB X 專案 | 燈條/搖桿組（整合點大家都會碰，改之前先講） |
+| `go_board.X/` | **全組整合主程式**（`main.c`：燈條、搖桿、棋盤、主迴圈）+ MPLAB X 專案（組態 `default` 完整版 / `no_clock` 沒有棋鐘材料） | 燈條/搖桿組（整合點大家都會碰，改之前先講） |
 | `clock/` | 棋鐘與提示模組：I2C LCD、4 顆按鍵、讀秒狀態機、蜂鳴器 | 棋鐘組 |
 | `clock_test.X/` | 棋鐘單機測試專案（含除錯 UART，不接棋盤也能測） | 棋鐘組 |
 | `rules/` | 規則判斷：`rule_play()`（提子、禁著點、打劫） | 規則組 |
@@ -138,7 +153,7 @@ else Clock_RejectMove();
    - 要改別人的檔或 `go_board.X/main.c` 的整合點，先在 PR 或群組標對方。
    - 要改接線或共用資源，先改上面第 3、4 節的表。
 4. 開 PR 之前：
-   - `go_board.X` 要能 Clean and Build。
+   - `go_board.X` 的 **`default` 和 `no_clock` 兩個組態**都要能 Clean and Build。手上沒有的材料不用上機測，但要能編譯。
    - 有碰到 `clock/` 的話，跑一次 `sh tests/run_tests.sh`（Git Bash，需要 gcc）。
    - 最好上機試一次。
 5. 不熟 git 的話用 **GitHub Desktop**：

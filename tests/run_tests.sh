@@ -14,5 +14,10 @@ echo "=== test_buzzer (register calc / pattern state machine) ==="
 gcc $CFLAGS tests/test_buzzer.c tests/host_sfr.c clock/buzzer.c -o tests/test_buzzer.exe || exit 1
 ./tests/test_buzzer.exe || status=1
 
-rm -f tests/test_clock_logic.exe tests/test_buzzer.exe
+echo "=== test_clock_headless (CLOCK_HW_PRESENT=0, go_board.X no_clock) ==="
+gcc $CFLAGS -DCLOCK_HW_PRESENT=0 tests/test_clock_headless.c clock/chess_clock_headless.c clock/chess_clock.c \
+    -o tests/test_clock_headless.exe || exit 1
+./tests/test_clock_headless.exe || status=1
+
+rm -f tests/test_clock_logic.exe tests/test_buzzer.exe tests/test_clock_headless.exe
 exit $status

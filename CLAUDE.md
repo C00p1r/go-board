@@ -17,4 +17,5 @@ PIC18F4520 + XC8 v2.46（MPLAB X）。全組說明、接線總表、協作規則
 
 硬規則：
 - 全專案只有一個 `__interrupt()`（在 `go_board.X/main.c`）；ISR 內不得呼叫 I2C/LCD，只設旗標；提示音不得用 `__delay_ms()`。
-- 改完 `clock/` 要跑 `sh tests/run_tests.sh`，並確認 `go_board.X` 與 `clock_test.X` 都能用 XC8 編譯。
+- 改完 `clock/` 要跑 `sh tests/run_tests.sh`，並確認 `go_board.X`（`default` 與 `no_clock` 兩個組態）與 `clock_test.X` 都能用 XC8 編譯。
+- 各組材料分開：燈條組只有燈條 + 搖桿（用 `no_clock`），棋鐘組只有 LCD + 按鍵 + 蜂鳴器（用 `clock_test.X`）；改 API 時兩種模式都要能用（`chess_clock.c` 與 `chess_clock_headless.c` 同步）。

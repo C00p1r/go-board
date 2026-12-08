@@ -18,6 +18,13 @@
 #include "clock_types.h"
 #include "player_timer.h"
 
+/* 設 0：沒有棋鐘硬體（LCD / 按鍵 / 蜂鳴器）時改用 chess_clock_headless.c 的替身——
+ * 同一組 API，一開機就是黑方回合、合法換邊、違規不換，沒有計時與畫面。
+ * 由專案設定 -DCLOCK_HW_PRESENT=0 切換（go_board.X 的 no_clock 組態），程式碼不用改。 */
+#ifndef CLOCK_HW_PRESENT
+#define CLOCK_HW_PRESENT 1
+#endif
+
 /* 設 1：拍鐘事件自動視為合法並換邊（沒有棋盤邏輯時單機測試用）；此時 Pop 永遠回傳 0。 */
 #ifndef CLOCK_AUTO_CONFIRM
 #define CLOCK_AUTO_CONFIRM 0
