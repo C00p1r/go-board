@@ -38,6 +38,19 @@ PIC18F4520 + XC8。9×9 WS2812B 棋盤、搖桿落子、規則判斷（提子／
 
 （負責人請各組填上 GitHub 帳號：燈條/搖桿 `@?`、棋鐘 `@?`、規則 `@?`、UART/KataGo `@?`、數地 `@?`）
 
+### 各組現況與待辦：你是哪一組，就看哪一列
+
+原本寫在 Notion「期末專案 - 交接文件」的內容已全部搬進 repo，**以後以 repo 為準**，Notion 不再更新。
+
+| 組別 | 現況 | 你要做的 | 先看 |
+| --- | --- | --- | --- |
+| **燈條/搖桿** | ✅ 9×9 顯示、搖桿移動、落子都能用；已接上棋鐘 | 維護 `go_board.X/main.c`；整合點（`try_place()`、ISR、主迴圈）有人改時幫忙看 PR | [docs/08](docs/08_board_led_joystick.md)（含 `MAP_TEST` 硬體自我測試） |
+| **規則** | ⬜ 還沒開始：目前只檢查「已有棋子不能下」 | 寫 `rule_play()`：提子、禁著點、打劫、記錄 `captured[]`。先在電腦上通過測試案例再上機 | **[rules/README.md](rules/README.md)**（接口、PIC 限制、參考程式、測試案例、交接清單） |
+| **UART / KataGo**（進階） | ⬜ 未開始 | EUSART（RC6/RC7）收送落子。**AI 的落子也要經過 `rule_play()`**，合法後呼叫 `Clock_ConfirmSwitchTurn()` | [rules/README.md](rules/README.md) 第 3 節、本頁第 5 節 |
+| **數地** | ⬜ 未開始 | 終局數地；和規則組確認 `captured[]` 的意義（`captured[BLACK]` = 黑方提掉的子數） | [rules/README.md](rules/README.md) 第 5 節 |
+| **棋鐘與提示** | ✅ LCD 棋鐘、讀秒、按鍵、蜂鳴器完成，已實機驗證 | 協助整合；違規提示已接 `Clock_RejectMove()` | [docs/07](docs/07_api_usage.md)（API）、[docs/03](docs/03_behavior_spec.md)（行為規格） |
+| **未分配** | ⬜ | 虛手（pass，要把打劫點 `ko_p` 清掉）、悔棋、新局清盤、SD 卡存棋譜（會和 LCD 搶 MSSP，見 [docs/05](docs/05_open_issues.md)） | 認領的人在這裡填上組別 |
+
 ## 3. 全組接線總表（PIC18F4520 DIP-40）
 
 **新增或改接線前先改這張表，再開 PR**。這張表是腳位分配的唯一依據。
@@ -146,4 +159,5 @@ else Clock_RejectMove();
 | [docs/05_open_issues.md](docs/05_open_issues.md) | **待決事項**（決定後打勾、寫結論） |
 | [docs/06_test_plan.md](docs/06_test_plan.md) | 分階段測試與 Demo 腳本 |
 | [docs/07_api_usage.md](docs/07_api_usage.md) | 棋鐘 API 用法（整合必看） |
-| [rules/README.md](rules/README.md) | 規則模組接口與測試案例 |
+| [docs/08_board_led_joystick.md](docs/08_board_led_joystick.md) | LED 棋盤與搖桿：規格、不要動的地方、`MAP_TEST` 硬體自我測試 |
+| [rules/README.md](rules/README.md) | 規則模組交接：接口、PIC 限制、參考程式、測試案例 |
