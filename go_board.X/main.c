@@ -1,7 +1,7 @@
 /*
  * go_board.X/main.c — 全組整合主程式：9x9 棋盤（Notion 交接文件 2026-12-08 版）+ 棋鐘模組
  *
- * 跟隊友原檔相比只多了標 [棋鐘] 的 7 處，燈條組語、搖桿、接線都沒動。
+ * 跟隊友原檔相比只多了標 [棋鐘] 的 7 處與「棋鐘 reset 時清空棋盤」，燈條組語、搖桿、接線都沒動。
  * 棋鐘模組原始碼在 ../clock/（本專案 include 路徑已設 ../clock），說明見 docs/07。
  *
  * 落子模型 B：按搖桿 = 落子。合法 → 棋鐘換邊；違規 → 棋鐘違規音 + LCD 提示，不換邊。
@@ -150,6 +150,23 @@ void try_place(void) {
     Clock_ConfirmSwitchTurn();                  // [棋鐘] 5/7：合法 → 換邊音、對方開始計時
 }
 
+void clear_board(void) {
+    for (unsigned char y = 0; y < BOARD_H; y++)
+        for (unsigned char x = 0; x < BOARD_W; x++)
+            board[y][x] = EMPTY;
+    cur_x = BOARD_W / 2;
+    cur_y = BOARD_H / 2;
+    turn = BLACK;
+}
+
+/* [棋鐘] 棋鐘一回到設定畫面（暫停時長按 RB2、終局後按 RB2）就清空棋盤，準備下一局 */
+void clear_board_on_clock_reset(void) {
+    static unsigned char last_state = CLOCK_SETTING;
+    unsigned char state = Clock_GetState();
+    if (state == CLOCK_SETTING && last_state != CLOCK_SETTING) clear_board();
+    last_state = state;
+}
+
 void render(unsigned char cursor_on) {
     for (unsigned char y = 0; y < BOARD_H; y++) {
         for (unsigned char x = 0; x < BOARD_W; x++) {
@@ -179,6 +196,7 @@ void main(void) {
 
     while (1) {
         Clock_Task();           // [棋鐘] 7/7：讀秒、按鍵、LCD 更新
+        clear_board_on_clock_reset();
 
         /* --- 搖桿移動：推一下移一格，推住約 0.35 秒後連續移動 --- */
         signed char dx = axis(adc_read(0));
