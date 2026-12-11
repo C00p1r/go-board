@@ -50,3 +50,21 @@
 - [x] 暫停時「長按 RB2 > 2 s」→ **暫定**：防彈跳後持續按住 200 個 tick（2 s）觸發一次，回 SETTING（保留目前設定值、時間重置）；暫停中短按 RB2 無反應。GAME_OVER 只有 RB2 能回 SETTING。開局按 RB2 會響換邊音。
 - [x] 違規時 LCD 第 1 行 → **暫定**：顯示「正在下的那一方」（含 `>`），例如白方違規時第 1 行為 `>W 04:48 [3x10s]`。
 - [x] 暫停畫面在讀秒中的格式（docs/03 未定義）→ **暫定**：`B 07s[2] PAUSED `（秒數 + 剩餘次數），`PAUSED` / `RB3:GO` 與主時間格式同欄位。
+
+## 圍棋規則模組整合（2026-12-11）
+
+- [x] **規則模組放置方式** → 採用獨立的 `rules/rules.c` + `rules/rules.h`，不直接將規則實作放入 `main.c`。
+  - 使用 `extern` 共用 `main.c` 的 `board[BOARD_H][BOARD_W]`。
+  - `BOARD_W`、`BOARD_H`、`EMPTY`、`BLACK`、`WHITE` 統一由 `rules.h` 定義。
+  - MPLAB X 的 `default` 與 `no_clock` 皆加入規則模組及 `../rules` include 路徑。
+- [x] **規則判斷** → 採用非遞迴 flood fill，以全域陣列 `mark[81]`、`stk[81]`、`grp[81]` 實作提子、禁著點及打劫。
+- [x] **落子整合** → `main.c` 的 `try_place()` 呼叫 `rule_play(x, y, color)`，合法時呼叫 `Clock_ConfirmSwitchTurn()`，違規時呼叫 `Clock_RejectMove()`。
+- [x] **清盤整合** → `clear_board()` 同時重設 `ko_p = 255` 及雙方 `captured[]` 提子紀錄。
+- [x] **PC 端測試** → `tests/test_rules.c` 與 `rules/rules.c` 使用 GCC 聯合編譯，README 第 6 節共 11 項測試全部通過（11/11，0 failed checks）。
+- [x] **PIC 編譯驗證** → 使用 XC8 v3.00、-O2，兩種組態皆 BUILD SUCCESSFUL。
+  - `default`：Program 10488 B（32.0%），RAM 820 B（53.4%）。
+  - `no_clock`：Program 2192 B（6.7%），RAM 733 B（47.7%）。
+  - 共用專案保留原本 XC8 v2.46 設定，v2.46 尚未驗證。
+- [ ] **實體棋盤測試** → 尚未接線及燒錄，待上機確認提子、禁著點、打劫、合法換手及清盤功能。
+- [ ] **UART / KataGo 組介面確認** → AI 落子同樣透過 `rule_play(x, y, color)` 判斷。
+- [ ] **數地組介面確認** → `captured[BLACK]` 為黑方提掉的白子數，`captured[WHITE]` 為白方提掉的黑子數。目前使用 `unsigned char`，需注意累計超過 255 的情況。
