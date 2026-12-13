@@ -34,6 +34,7 @@ uint8_t Clock_ScoringFinal(void){return final_flag;}
 uint8_t Clock_IsRunning(void){return state==CLOCK_BLACK_TURN || state==CLOCK_WHITE_TURN;}
 void ws_set(unsigned char i,unsigned char r,unsigned char g,unsigned char b){CHECK(i<81);if(i<81){rgb[i][0]=r;rgb[i][1]=g;rgb[i][2]=b;}}
 void ws_show(void){}
+void hint_draw(void){} /* AI hint overlay: only drawn while a game is running. */
 '''+f'\n#define BRIGHT {bright.group(1)}\n#define SERPENTINE {serp.group(1) if serp else 1}\n'+function('xy_to_idx')+'\n'+function('render')+'\nstatic unsigned char frame_step(unsigned char tick,unsigned char scoring_blink_tick){\n'+frame+'\nreturn scoring_blink_tick;\n}\n'+r'''
 static int color(unsigned x,unsigned y,unsigned r,unsigned g,unsigned b){unsigned i=xy_to_idx(x,y);return rgb[i][0]==r&&rgb[i][1]==g&&rgb[i][2]==b;}
 static void check_final(void){unsigned x,y,b=0,w=0,neutral=0;final_flag=1;state=CLOCK_GAME_OVER;render(1,49);for(y=0;y<9;y++)for(x=0;x<9;x++){unsigned owner=rule_score_owner(x,y);if(color(x,y,0,0,BRIGHT)){++b;CHECK(owner==BLACK);}else if(color(x,y,12,12,12)){++w;CHECK(owner==WHITE);}else if(color(x,y,0,0,0)){++neutral;CHECK(owner==EMPTY);}else CHECK(0);}CHECK(b+w+neutral==81);CHECK(2*b==rule_score_black2()&&2*w==rule_score_white2());}
