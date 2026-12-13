@@ -192,14 +192,9 @@ void render(unsigned char cursor_on, unsigned char dead_tick) {
                 ws_set(idx, 0, 0, 0); /* Dead stone: off for second half of cycle. */
                 continue;
             }
-            /* During the on phase, dead stones use the same color as live stones. */
-            if (scoring && board[y][x] == EMPTY) {
-                unsigned char owner = rule_score_owner(x, y);
-                if (owner == BLACK) ws_set(idx, 0, 0, 3);
-                else if (owner == WHITE) ws_set(idx, 3, 3, 3);
-                else ws_set(idx, 0, 0, 0);
-                continue;
-            }
+            /* During the on phase, dead stones use the same color as live stones.
+             * Territory stays dark until both players confirm, so marking isn't
+             * swayed by a provisional count. */
             switch (board[y][x]) {
                 case BLACK: ws_set(idx, 0, 0, BRIGHT); break;   // 黑子：藍
                 case WHITE: ws_set(idx, 12, 12, 12);   break;   // 白子：白
