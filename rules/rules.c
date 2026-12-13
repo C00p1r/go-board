@@ -100,3 +100,14 @@ unsigned char rule_play(unsigned char x, unsigned char y, unsigned char color)
     captured[color] += cap;
     return MOVE_OK;
 }
+
+void rule_pass(void)
+{
+    ko_p = RULE_NO_KO;
+}
+
+void rule_reset_state(void)
+{
+    ko_p = RULE_NO_KO;
+    captured[0] = captured[BLACK] = captured[WHITE] = 0u;
+}

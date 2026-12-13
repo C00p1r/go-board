@@ -35,7 +35,8 @@ typedef enum {
     CLOCK_BLACK_TURN,
     CLOCK_WHITE_TURN,
     CLOCK_PAUSED,
-    CLOCK_GAME_OVER
+    CLOCK_GAME_OVER,
+    CLOCK_SCORING_PENDING  /* Two consecutive passes; no winner yet. */
 } ClockState;
 
 /* 舊名稱保留給隊友（= Player 的值） */
@@ -48,6 +49,15 @@ void    Clock_ISR(void);               /* 放進全專案唯一的 __interrupt()
 void    Clock_Tick10ms(void);          /* ISR-safe；Clock_ISR() 已會呼叫，自備 tick 時才直接用 */
 void    Clock_Task(void);              /* 主迴圈 */
 uint8_t Clock_PopPressEvent(void);     /* PLAYER_NONE / PLAYER_BLACK / PLAYER_WHITE（只在對應回合產生） */
+/* Board calls ConfirmPass with the matching player; returns 1 if accepted.
+ * On success, caller must also call rule_pass() to release simple ko. */
+uint8_t Clock_ConfirmPass(uint8_t player);
+/* Optional: only the integrated board enables this after Clock_Init(),
+ * before enabling interrupts. Clock_Init() restores original clock mode. */
+void Clock_EnableGoMode(void);
+/* Explicit, already-confirmed resignation (also usable by future UART code). */
+uint8_t Clock_Resign(uint8_t player);
+uint8_t Clock_GetPassCount(void);
 void    Clock_ConfirmSwitchTurn(void); /* 合法：換邊 */
 void    Clock_RejectMove(void);        /* 違規：違規音 + LCD 第 2 行 1.5 s，不換邊 */
 uint8_t Clock_GetState(void);          /* ClockState */

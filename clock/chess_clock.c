@@ -34,6 +34,10 @@ static PlayerTimer_t  s_timers[PLAYER_SLOT_COUNT];
 static uint8_t        s_sub_second_ticks[PLAYER_SLOT_COUNT];
 static uint8_t        s_illegal_ticks_left;   /* 0 = 不顯示違規提示 */
 static bool           s_needs_redraw;
+static uint8_t        s_pass_count;
+static bool           s_resign_confirm;
+static bool           s_go_mode;
+static bool           s_resigned;
 
 /* ===================== 小工具 ===================== */
 static const TimeControl *current_rules(void)
@@ -119,11 +123,14 @@ static void enter_state(ClockState next)
 
     s_state = next;
     s_pending_tap = PLAYER_NONE;
+    s_resign_confirm = false;
     cancel_illegal_notice();
     request_redraw();
 
     switch (next) {
     case CLOCK_SETTING:
+        s_pass_count = 0u;
+        s_resigned = false;
         Setting_Restart();
         load_time_control();
         break;
@@ -139,8 +146,12 @@ static void enter_state(ClockState next)
     case CLOCK_PAUSED:
         s_paused_turn = previous;
         break;
+    case CLOCK_SCORING_PENDING:
+        Buzzer_PlaySwitch();
+        break;
     case CLOCK_GAME_OVER:
-        Buzzer_PlayTimeout();
+        if (s_resigned) Buzzer_PlaySwitch();
+        else Buzzer_PlayTimeout();
         break;
     default:
         break;
@@ -206,8 +217,8 @@ static void apply_setting_input(SettingInput input)
 static void register_tap(Player p)
 {
 #if CLOCK_AUTO_CONFIRM
-    (void)p;
-    Clock_ConfirmSwitchTurn();
+    if (s_go_mode) s_pending_tap = p;
+    else Clock_ConfirmSwitchTurn();
 #else
     s_pending_tap = p;
 #endif
@@ -234,8 +245,26 @@ static void handle_turn(uint8_t events)
 {
     Player mover = current_player();
 
+    if (s_go_mode && s_resign_confirm) {
+        /* RB3 cancels; a new debounced RB2 press confirms. Timer still runs. */
+        if (has_event(events, BUTTON_EVENT_PAUSE_PRESS)) {
+            s_resign_confirm = false;
+            request_redraw();
+        } else if (has_event(events, BUTTON_EVENT_SET_PRESS)) {
+            (void)Clock_Resign((uint8_t)mover);
+        }
+        return;
+    }
     if (has_event(events, BUTTON_EVENT_PAUSE_PRESS)) {
         enter_state(CLOCK_PAUSED);
+        return;
+    }
+    /* First press opens confirmation. Held-key LONG events do nothing here. */
+    if (s_go_mode && has_event(events, BUTTON_EVENT_SET_PRESS)) {
+        s_resign_confirm = true;
+        s_pending_tap = PLAYER_NONE;
+        cancel_illegal_notice();
+        request_redraw();
         return;
     }
     if (has_event(events, tap_event_of(mover))) {
@@ -266,6 +295,7 @@ static void handle_buttons(uint8_t events)
     case CLOCK_BLACK_TURN:
     case CLOCK_WHITE_TURN: handle_turn(events);      break;
     case CLOCK_PAUSED:     handle_paused(events);    break;
+    case CLOCK_SCORING_PENDING:
     case CLOCK_GAME_OVER:  handle_game_over(events); break;
     default:               enter_state(CLOCK_SETTING); break;
     }
@@ -284,13 +314,18 @@ static void redraw(void)
         break;
     case CLOCK_BLACK_TURN:
     case CLOCK_WHITE_TURN:
-        Display_ShowPlaying(black, white, current_player(), current_rules(), s_illegal_ticks_left != 0u);
+        if (s_resign_confirm) Display_ShowResignConfirm(current_player());
+        else Display_ShowPlaying(black, white, current_player(), current_rules(), s_illegal_ticks_left != 0u);
         break;
     case CLOCK_PAUSED:
         Display_ShowPaused(black, white);
         break;
+    case CLOCK_SCORING_PENDING:
+        Display_ShowScoringPending();
+        break;
     default:
-        Display_ShowGameOver(s_winner);
+        if (s_resigned) Display_ShowResigned(s_winner);
+        else Display_ShowGameOver(s_winner);
         break;
     }
 }
@@ -300,6 +335,7 @@ void Clock_Init(void)
 {
     uint8_t g;
 
+    s_go_mode = false; /* Keep original clock-test behavior by default. */
     Buttons_Init();
     Buzzer_Init();
     Display_Init();
@@ -365,30 +401,70 @@ uint8_t Clock_PopPressEvent(void)
     Player tap = s_pending_tap;
 
     s_pending_tap = PLAYER_NONE;
-    if (tap != PLAYER_NONE && tap == current_player()) {
+    if (Clock_IsRunning() && tap != PLAYER_NONE && tap == current_player()) {
         return (uint8_t)tap;
     }
     return (uint8_t)PLAYER_NONE;
 }
 
+/* Complete the mover's turn, including normal byo-yomi reset. */
+static void finish_turn(Player mover)
+{
+    PlayerTimer_OnLegalMove(timer_of(mover), current_rules());
+    if (PlayerTimer_InByoyomi(timer_of(mover))) {
+        s_sub_second_ticks[slot_of(mover)] = 0u;
+    }
+}
+
 void Clock_ConfirmSwitchTurn(void)
 {
     Player mover;
-
-    if (!is_running()) {
-        return;
-    }
+    if (!Clock_IsRunning()) return;
     mover = current_player();
-    PlayerTimer_OnLegalMove(timer_of(mover), current_rules());
-    if (PlayerTimer_InByoyomi(timer_of(mover))) {
-        s_sub_second_ticks[slot_of(mover)] = 0u;    /* 讀秒重新給滿 N 秒 */
-    }
+    s_pass_count = 0u;
+    finish_turn(mover);
     enter_state(turn_of(opponent_of(mover)));
+}
+
+uint8_t Clock_ConfirmPass(uint8_t player)
+{
+    Player mover;
+    if (!s_go_mode || !Clock_IsRunning() || player != (uint8_t)current_player()) return 0u;
+    mover = current_player();
+    finish_turn(mover);
+    s_pass_count++;
+    if (s_pass_count >= 2u) {
+        s_winner = PLAYER_NONE;
+        enter_state(CLOCK_SCORING_PENDING);
+    } else {
+        enter_state(turn_of(opponent_of(mover)));
+    }
+    return 1u;
+}
+
+uint8_t Clock_Resign(uint8_t player)
+{
+    if (!s_go_mode || !is_running() || player != (uint8_t)current_player()) return 0u;
+    s_resigned = true;
+    s_winner = opponent_of(current_player());
+    enter_state(CLOCK_GAME_OVER);
+    return 1u;
+}
+
+void Clock_EnableGoMode(void)
+{
+    /* Only called by board at boot, not during a game. */
+    s_go_mode = true;
+}
+
+uint8_t Clock_GetPassCount(void)
+{
+    return s_pass_count;
 }
 
 void Clock_RejectMove(void)
 {
-    if (!is_running()) {
+    if (!Clock_IsRunning()) {
         return;
     }
     s_pending_tap = PLAYER_NONE;
@@ -404,7 +480,7 @@ uint8_t Clock_GetState(void)
 
 uint8_t Clock_IsRunning(void)
 {
-    return is_running() ? 1u : 0u;
+    return (is_running() && !s_resign_confirm) ? 1u : 0u;
 }
 
 uint8_t Clock_GetTurn(void)

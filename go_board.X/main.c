@@ -152,6 +152,7 @@ void clear_board(void) {
     ko_p = 255;
     captured[BLACK] = 0;
     captured[WHITE] = 0;
+    rule_reset_state();
 }
 
 /* [棋鐘] 棋鐘一回到設定畫面（暫停時長按 RB2、終局後按 RB2）就清空棋盤，準備下一局 */
@@ -186,12 +187,25 @@ void main(void) {
     adc_init();
     btn_init();
     Clock_Init();               // [棋鐘] 6/7：LCD、按鍵 RB1~RB4、蜂鳴器、Timer0（要在 GIE = 1 之前）
+    Clock_EnableGoMode(); /* This project interprets clock taps as Pass. */
     __delay_ms(50);
     INTCONbits.GIE = 1;
 
     while (1) {
+        unsigned char was_running = Clock_IsRunning();
+        unsigned char previous_turn = Clock_GetTurn();
+        unsigned char pass_done;
         Clock_Task();           // [棋鐘] 7/7：讀秒、按鍵、LCD 更新
         clear_board_on_clock_reset();
+        /* Clock button has priority over a simultaneous joystick press. */
+        pass_done = Clock_ConfirmPass(Clock_PopPressEvent());
+        if (pass_done) rule_pass();
+        if (pass_done || !was_running || !Clock_IsRunning() ||
+            previous_turn != Clock_GetTurn()) {
+            btn_flag = 0;
+            btn_lock = 1;
+            rel = 0;
+        }
 
         /* --- 搖桿移動：推一下移一格，推住約 0.35 秒後連續移動 --- */
         signed char dx = axis(adc_read(0));
@@ -227,7 +241,7 @@ void main(void) {
         }
 
         /* --- 畫面：游標約 1 秒閃一次 --- */
-        render(tick < 25);
+        render(tick < 25 && Clock_IsRunning());
         if (++tick >= 50) tick = 0;
         __delay_ms(20);
     }

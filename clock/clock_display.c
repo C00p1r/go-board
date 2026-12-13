@@ -250,3 +250,31 @@ void Display_ShowGameOver(Player winner)
     Display_FormatGameOver(s_lines[DISPLAY_ROW_TOP], s_lines[DISPLAY_ROW_BOTTOM], winner);
     render_lines();
 }
+
+/* Endgame screens use the existing padded shadow-buffer writer. */
+static void show_endgame_lines(const char *top, const char *bottom)
+{
+    LineWriter w;
+    start_line(&w, s_lines[DISPLAY_ROW_TOP]);
+    put_text(&w, top);
+    start_line(&w, s_lines[DISPLAY_ROW_BOTTOM]);
+    put_text(&w, bottom);
+    render_lines();
+}
+
+void Display_ShowResignConfirm(Player mover)
+{
+    show_endgame_lines(mover == PLAYER_BLACK ? "BLACK RESIGN?" : "WHITE RESIGN?",
+                       "RB2 OK RB3 BACK");
+}
+
+void Display_ShowResigned(Player winner)
+{
+    show_endgame_lines(winner == PLAYER_BLACK ? "BLACK WINS (RB2)" : "WHITE WINS (RB2)",
+                       "BY RESIGNATION");
+}
+
+void Display_ShowScoringPending(void)
+{
+    show_endgame_lines("WAIT FOR SCORE", "RB2: NEW GAME");
+}

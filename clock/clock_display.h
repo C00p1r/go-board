@@ -26,6 +26,9 @@ void Display_ShowPlaying(const PlayerTimer_t *black, const PlayerTimer_t *white,
                          Player mover, const TimeControl *tc, bool show_illegal);
 void Display_ShowPaused(const PlayerTimer_t *black, const PlayerTimer_t *white);
 void Display_ShowGameOver(Player winner);
+void Display_ShowResignConfirm(Player mover);
+void Display_ShowResigned(Player winner);
+void Display_ShowScoringPending(void);
 
 /* 純格式化（不碰 LCD，可在 PC 測試）：line 至少 DISPLAY_LINE_SIZE bytes，輸出恰 16 字元 */
 void Display_FormatSetting(char *top, char *bottom, const TimeControl *tc, SettingField selected);
