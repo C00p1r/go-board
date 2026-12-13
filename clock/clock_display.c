@@ -278,3 +278,38 @@ void Display_ShowScoringPending(void)
 {
     show_endgame_lines("WAIT FOR SCORE", "RB2: NEW GAME");
 }
+
+/* Display actual LED counts, not komi-adjusted scores. */
+static void put_count_score(LineWriter *w, uint8_t score2)
+{
+    put_two_digits(w, (uint16_t)(score2 / 2u));
+}
+static void score_top(uint8_t b, uint8_t w)
+{
+    LineWriter line;
+    start_line(&line, s_lines[DISPLAY_ROW_TOP]);
+    put_text(&line, "B:"); put_count_score(&line, b);
+    put_text(&line, " W:"); put_count_score(&line, w);
+}
+void Display_ShowScoring(uint8_t black2, uint8_t white2, uint8_t mask)
+{
+    LineWriter line;
+    (void)black2;
+    (void)white2;
+    start_line(&line, s_lines[DISPLAY_ROW_TOP]);
+    put_text(&line, "MARK DEAD STONES");
+    start_line(&line, s_lines[DISPLAY_ROW_BOTTOM]);
+    put_text(&line, "OK B:"); put_char(&line, (mask & 1u) ? 'Y' : 'N');
+    put_text(&line, " W:"); put_char(&line, (mask & 2u) ? 'Y' : 'N');
+    put_text(&line, " RB3");
+    render_lines();
+}
+void Display_ShowScoreResult(uint8_t black2, uint8_t white2, Player winner)
+{
+    LineWriter line;
+    score_top(black2, white2);
+    start_line(&line, s_lines[DISPLAY_ROW_BOTTOM]);
+    put_text(&line, winner == PLAYER_BLACK ? "BLACK WINS (RB2)" :
+                    winner == PLAYER_WHITE ? "WHITE WINS (RB2)" : "NO RESULT");
+    render_lines();
+}

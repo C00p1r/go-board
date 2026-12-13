@@ -108,6 +108,115 @@ void rule_pass(void)
 
 void rule_reset_state(void)
 {
+    rule_score_clear();
     ko_p = RULE_NO_KO;
     captured[0] = captured[BLACK] = captured[WHITE] = 0u;
+}
+
+/* Area count excluding shared/unowned points, with mutually agreed dead stones. Only used after two passes.
+ * Each cell stores its proposed owner (low bits) and a dead flag (high bit).
+ * Reuse the existing flood-fill work arrays; no recursion or second board. */
+#define SCORE_DEAD 128u
+#define SCORE_OWNER 3u
+static unsigned char score_map[CELLS];
+static unsigned char score_b2, score_w2;
+
+static unsigned char score_effective(unsigned char p)
+{
+    if (score_map[p] & SCORE_DEAD) return EMPTY;
+    return board[p / BOARD_W][p % BOARD_W];
+}
+
+static void score_recount(void)
+{
+    unsigned char p, q, head, n, d, c, borders, black = 0, white = 0;
+    for (p = 0; p < CELLS; ++p) {
+        mark[p] = 0;
+        score_map[p] &= SCORE_DEAD;
+        c = score_effective(p);
+        if (c == BLACK || c == WHITE) {
+            score_map[p] |= c;
+            if (c == BLACK) ++black; else ++white;
+        }
+    }
+    for (p = 0; p < CELLS; ++p) {
+        if (mark[p] || score_effective(p) != EMPTY) continue;
+        head = 0; n = 1; borders = 0;
+        stk[0] = p; mark[p] = 1;
+        while (head < n) {
+            unsigned char at = stk[head++];
+            unsigned char x = at % BOARD_W, y = at / BOARD_W;
+            for (d = 0; d < 4; ++d) {
+                signed char nx = (signed char)x + DX[d];
+                signed char ny = (signed char)y + DY[d];
+                if (nx < 0 || ny < 0 || nx >= BOARD_W || ny >= BOARD_H) continue;
+                q = (unsigned char)(ny * BOARD_W + nx);
+                c = score_effective(q);
+                if (c == BLACK || c == WHITE) borders |= c;
+                else if (!mark[q]) { mark[q] = 1; stk[n++] = q; }
+            }
+        }
+        if (borders == BLACK || borders == WHITE) {
+            if (borders == BLACK) black += n; else white += n;
+            for (q = 0; q < n; ++q) score_map[stk[q]] |= borders;
+        }
+    }
+    /* Shared/unowned points retain EMPTY ownership; do not award them. */
+    /* Keep the previous doubled-integer API; both counts are even. */
+    score_b2 = (unsigned char)(2u * black);
+    score_w2 = (unsigned char)(2u * white);
+}
+
+void rule_score_clear(void)
+{
+    unsigned char p;
+    for (p = 0; p < CELLS; ++p) score_map[p] = 0;
+    score_b2 = score_w2 = 0;
+}
+
+void rule_score_begin(void)
+{
+    rule_score_clear();
+    score_recount();
+}
+
+unsigned char rule_score_toggle(unsigned char x, unsigned char y)
+{
+    unsigned char i, dead;
+    if (x >= BOARD_W || y >= BOARD_H || board[y][x] == EMPTY) return 0;
+    dead = (unsigned char)(score_map[y * BOARD_W + x] & SCORE_DEAD);
+    /* group_libs searches the original board, not the provisional board. */
+    (void)group_libs(x, y);
+    for (i = 0; i < grp_n; ++i) {
+        if (dead) score_map[grp[i]] &= SCORE_OWNER;
+        else score_map[grp[i]] |= SCORE_DEAD;
+    }
+    score_recount();
+    return 1;
+}
+
+unsigned char rule_score_owner(unsigned char x, unsigned char y)
+{
+    if (x >= BOARD_W || y >= BOARD_H) return EMPTY;
+    return (unsigned char)(score_map[y * BOARD_W + x] & SCORE_OWNER);
+}
+
+unsigned char rule_score_dead(unsigned char x, unsigned char y)
+{
+    if (x >= BOARD_W || y >= BOARD_H) return 0;
+    return (score_map[y * BOARD_W + x] & SCORE_DEAD) ? 1u : 0u;
+}
+
+unsigned char rule_score_black2(void) { return score_b2; }
+unsigned char rule_score_white2(void) { return score_w2; }
+
+/* Call once, only after both players have confirmed. This count does not
+ * add prisoners; keep captured[] as the count of captures during play. */
+void rule_score_commit(void)
+{
+    unsigned char p;
+    for (p = 0; p < CELLS; ++p) {
+        if (score_map[p] & SCORE_DEAD) board[p / BOARD_W][p % BOARD_W] = EMPTY;
+        score_map[p] &= SCORE_OWNER;
+    }
 }
