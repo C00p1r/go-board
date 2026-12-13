@@ -8,7 +8,7 @@
 #define MODEL_PATH  "kata1-b18c384nbt-s9791399168-d4261348054.bin.gz"
 #define CONFIG_PATH "gtp_custom.cfg" // gtp (Go Text Protocol)
 
-#define COM_PORT "\\\\.\\COM6"
+#define COM_PORT "\\\\.\\COM5"
 #define BAUD_RATE CBR_9600
 
 #define BOARD_W 9 // x
@@ -22,7 +22,7 @@ HANDLE hChildStd_IN_Wr = NULL;
 HANDLE hChildStd_OUT_Rd = NULL;
 HANDLE hSerial = INVALID_HANDLE_VALUE;
 
-const char XS[] = "ABCDEFGHJ"; // I
+const char XS[] = "ABCDEFGHJ"; // skip I
 int board[BOARD_H][BOARD_W] = {0}; // board[y][x]
 int cur_x = BOARD_W / 2, cur_y = BOARD_H / 2;
 int turn = BLACK;
@@ -30,83 +30,7 @@ int turn = BLACK;
 const int DY[4] = {-1, 1, 0, 0};
 const int DX[4] = {0, 0, -1, 1}; // direction array: up, down, left, right
 
-void check_and_remove_group(int start_y, int start_x, int color) {
-	int visited[9][9] = {0};
-	int queue_y[81], queue_x[81];
-	int head = 0, tail = 0;
-	
-	queue_y[tail] = start_y;
-	queue_x[tail] = start_x;
-	tail++;
-	visited[start_y][start_x] = 1;
-	
-	int has_liberty = 0;
-	
-	while (head < tail) {
-		int y = queue_y[head];
-		int x = queue_x[head];
-		head++;
-		
-		for (int i = 0; i < 4; i++) {
-			int ny = y + DY[i];
-			int nx = x + DX[i];
-			if (ny < 0 || ny >= 9 || nx < 0 || nx >= 9) continue;
-			
-			if (board[ny][nx] == 0) {
-				has_liberty = 1;
-            } else if (board[ny][nx] == color && !visited[ny][nx]) {
-				visited[ny][nx] = 1;
-				queue_y[tail] = ny;
-				queue_x[tail] = nx;
-				tail++;
-			}
-		}
-	}
-	
-	if (!has_liberty) {
-		for (int i = 0; i < tail; i++) {
-			board[queue_y[i]][queue_x[i]] = 0;
-		}
-	}
-}
-
-void apply_move(int y, int x, int color) {
-	board[y][x] = color;
-	int opponent = (color == 1) ? 2 : 1;
-	
-	for (int i = 0; i < 4; i++) {
-		int ny = y + DY[i];
-		int nx = x + DX[i];
-		if (ny >= 0 && ny < 9 && nx >= 0 && nx < 9 && board[ny][nx] == opponent) {
-			check_and_remove_group(ny, nx, opponent);
-		}
-	}
-}
-
-void print_board() {
-	system("cls");
-	printf("\n  A B C D E F G H J\n");
-	for (int y = 0; y < BOARD_H; y++) {
-		printf("%d ", BOARD_H - y);
-		for (int x = 0; x < BOARD_W; x++) {
-			if (y == cur_y && x == cur_x) {
-				printf("*");
-			} else {
-				if (board[y][x] == 0) printf(" ");
-				if (board[y][x] == 1) printf("1");
-				if (board[y][x] == 2) printf("2");
-			}
-			
-			if (x < BOARD_W - 1) {
-				printf(" ");
-			}
-		}
-		printf("\n");
-	}
-	printf("\n");
-}
-
-int gtp_to_coord(const char *gtp, int *y, int *x) { // E5 -> (x = 4, y = 4)
+int gtp_to_coord(const char *gtp, int *x, int *y) { // E5 -> (x = 4, y = 4)
 	char x_char = toupper(gtp[0]);
 	const char *ptr = strchr(XS, x_char);
 	if (!ptr /* ptr == NULL */ || strlen(gtp) < 2) return 0;
@@ -168,7 +92,6 @@ void serial_write_text(const char *text) {
 	DWORD dwWritten;
 	WriteFile(hSerial, text, (DWORD)strlen(text), &dwWritten, NULL);
 }
-//
 
 int start_katago() {
 	SECURITY_ATTRIBUTES saAttr = { sizeof(SECURITY_ATTRIBUTES), NULL, TRUE };
@@ -261,58 +184,26 @@ int main(void) {
 	send_gtp("komi 5.5", resp, sizeof(resp));
 	
 	while (1) {
-		print_board();
-		printf("========== Waiting pic18f4520 ==========\n");
-		
 		if (!serial_read_line(pic_input, sizeof(pic_input))) {
 			printf("!!!!!!!!!! Serial port disconnected. !!!!!!!!!!\n");
 			break;
 		}
 		
-		for (int i = 0; pic_input[i]; i++) {
-			pic_input[i] = toupper((unsigned char)pic_input[i]);
-		}
 		printf("[pic18f4520]: %s\n", pic_input);
 		
-//		if (strcmp("QUIT", input) == 0) {
-//			send_gtp("quit", resp, sizeof(resp));
-//			break;
-//		}
-
-		if (strncmp("JOY ", pic_input, 4) == 0) {
-			gtp_to_coord(&pic_input[4], &cur_y, &cur_x);
-			continue;
-		} else {
-			snprintf(cmd, sizeof(cmd), "play B %s", pic_input);
-			send_gtp(cmd, resp, sizeof(resp));
-		}
-		
-		if (resp[0] == '?') {
-			serial_write_text("ILLEGAL\r\n");
-			continue;
-		} else {
-			serial_write_text("LEGAL\r\n");
-		}
-		
-		if (strcmp("PASS", pic_input) != 0 && gtp_to_coord(pic_input, &y, &x)) {
-			apply_move(y, x, 1);
-		}
-		
-		// KataGo turn
-		printf("KataGo Thinking...\n");
-		send_gtp("genmove W", resp, sizeof(resp));
-		
-		char *ai_move = resp;
-		while (*ai_move == '=' || *ai_move == ' ') ai_move++;
-		printf("KataGo plays at: %s\n", ai_move);
-		snprintf(tx_buf, sizeof(tx_buf), "%s\r\n", ai_move);
-		serial_write_text(tx_buf);
-		
-		if (strcmp("RESIGN", ai_move) == 0) {
-			printf("KataGo resigns.\n");
-			break;
-		} else if (strcmp(ai_move, "PASS") != 0 && gtp_to_coord(ai_move, &y, &x)) {
-			apply_move(y, x, 2);
+		if (strncmp("play ", pic_input, 5) == 0) {
+			send_gtp(pic_input, resp, sizeof(resp));
+		} else if (strncmp("genmove ", pic_input, 8) == 0) {
+			send_gtp(pic_input, resp, sizeof(resp));
+			
+			char *ai_move = resp;
+			while (*ai_move == '=' || *ai_move == ' ') ai_move++;
+			snprintf(tx_buf, sizeof(tx_buf), "%s\r\n", ai_move);
+			serial_write_text(tx_buf);
+			
+			send_gtp("undo", resp, sizeof(resp));
+		} else if (strcmp("clear_board", pic_input) == 0) {
+			send_gtp("clear_board", resp, sizeof(resp));
 		}
 	}
 	
