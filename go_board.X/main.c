@@ -13,6 +13,7 @@
  */
 #include <xc.h>
 #include "chess_clock.h"                       /* [棋鐘] 1/7 */
+#include "rules.h"
 #pragma config OSC = INTIO67
 #pragma config WDT = OFF
 #pragma config LVP = OFF
@@ -22,8 +23,6 @@
 #pragma config XINST = OFF
 
 #define _XTAL_FREQ 32000000
-#define BOARD_W    9            // 一列幾顆
-#define BOARD_H    9            // 幾列
 #define STRIP_LEDS (BOARD_W * BOARD_H)
 #define SERPENTINE 1            // 直的燈條 = 0；蛇形棋盤 = 1
 #define BRIGHT     20
@@ -127,27 +126,20 @@ void btn_init(void) {
 }
 
 /* ================= 棋盤 ================= */
-#define EMPTY 0
-#define BLACK 1
-#define WHITE 2
 
 unsigned char board[BOARD_H][BOARD_W];  // board[y][x]
 unsigned char cur_x = BOARD_W / 2, cur_y = BOARD_H / 2;
 unsigned char turn = BLACK;
 
 void try_place(void) {
-    if (!Clock_IsRunning()) return;             // [棋鐘] 3/7：設定 / 暫停 / 終局時不能下
-    turn = Clock_GetTurn();                     // [棋鐘] 4/7：輪到誰由棋鐘決定（BLACK/WHITE 數值相同）
-    if (board[cur_y][cur_x] != EMPTY) {         // 已有棋子
-        Clock_RejectMove();                     // [棋鐘] 5/7：違規音 + LCD 提示，不換邊
-        return;
-    }
-    /* TODO：組員的提子／禁著點／打劫判斷放這裡；改成 rule_play() 後：
-     *   if (rule_play(cur_x, cur_y, turn) == MOVE_OK) Clock_ConfirmSwitchTurn();
-     *   else Clock_RejectMove();
-     */
-    board[cur_y][cur_x] = turn;
-    Clock_ConfirmSwitchTurn();                  // [棋鐘] 5/7：合法 → 換邊音、對方開始計時
+    if (!Clock_IsRunning()) return;  // [棋鐘] 3/7：設定 / 暫停 / 終局時不能下
+
+    turn = Clock_GetTurn();          // [棋鐘] 4/7：輪到誰由棋鐘決定（BLACK/WHITE 數值相同）
+
+    if (rule_play(cur_x, cur_y, turn) == MOVE_OK)
+        Clock_ConfirmSwitchTurn();   // [棋鐘] 5/7：合法 → 換邊音、對方開始計時
+    else
+        Clock_RejectMove();          // [棋鐘] 5/7：違規音 + LCD 提示，不換邊
 }
 
 void clear_board(void) {
@@ -157,6 +149,9 @@ void clear_board(void) {
     cur_x = BOARD_W / 2;
     cur_y = BOARD_H / 2;
     turn = BLACK;
+    ko_p = 255;
+    captured[BLACK] = 0;
+    captured[WHITE] = 0;
 }
 
 /* [棋鐘] 棋鐘一回到設定畫面（暫停時長按 RB2、終局後按 RB2）就清空棋盤，準備下一局 */
