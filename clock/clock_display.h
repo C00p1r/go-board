@@ -29,6 +29,8 @@ void Display_ShowGameOver(Player winner);
 void Display_ShowResignConfirm(Player mover);
 void Display_ShowResigned(Player winner);
 void Display_ShowScoringPending(void);
+void Display_ShowScoring(uint8_t black2, uint8_t white2, uint8_t mask);
+void Display_ShowScoreResult(uint8_t black2, uint8_t white2, Player winner);
 
 /* 純格式化（不碰 LCD，可在 PC 測試）：line 至少 DISPLAY_LINE_SIZE bytes，輸出恰 16 字元 */
 void Display_FormatSetting(char *top, char *bottom, const TimeControl *tc, SettingField selected);

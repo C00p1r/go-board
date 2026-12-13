@@ -14,6 +14,10 @@ static ClockState    s_state;
 static uint8_t s_pass_count;
 static uint8_t s_go_mode;
 static Player s_winner;
+static uint8_t s_score_enabled, s_score_ready, s_score_mask, s_scored;
+static uint8_t s_score_b2, s_score_w2;
+static ClockState s_score_resume;
+
 static PlayerTimer_t s_untimed;        /* 沒有計時：全部為 0 */
 
 static ClockState turn_after(ClockState state)
@@ -36,8 +40,16 @@ static Player player_of_turn(ClockState state)
     }
 }
 
+static void clear_scoring(void)
+{
+    s_score_ready = s_score_mask = s_scored = 0u;
+    s_score_b2 = s_score_w2 = 0u;
+}
+
 void Clock_Init(void)
 {
+    s_score_enabled = 0u;
+    clear_scoring();
     s_state = CLOCK_BLACK_TURN;
     s_go_mode = 0u;
     s_pass_count = 0u;
@@ -72,7 +84,11 @@ uint8_t Clock_ConfirmPass(uint8_t player)
 {
     if (!s_go_mode || !Clock_IsRunning() || player != Clock_GetTurn()) return 0u;
     s_pass_count++;
-    if (s_pass_count >= 2u) s_state = CLOCK_SCORING_PENDING;
+    if (s_pass_count >= 2u) {
+        s_score_resume = turn_after(s_state);
+        clear_scoring();
+        s_state = CLOCK_SCORING_PENDING;
+    }
     else s_state = turn_after(s_state);
     return 1u;
 }
@@ -88,6 +104,51 @@ uint8_t Clock_Resign(uint8_t player)
 void Clock_EnableGoMode(void)
 {
     s_go_mode = 1u;
+}
+
+void Clock_EnableScoring(void)
+{
+    if (s_go_mode) s_score_enabled = 1u;
+}
+
+uint8_t Clock_ScoringUpdate(uint8_t black2, uint8_t white2)
+{
+    if (!s_score_enabled || s_state != CLOCK_SCORING_PENDING || black2 > 162u || white2 > 162u ||
+        (black2 & 1u) || (white2 & 1u) || (unsigned int)black2 + white2 > 162u) return 0u;
+    s_score_b2 = black2;
+    s_score_w2 = white2;
+    s_score_mask = 0u; /* Any change requires BOTH players to confirm again. */
+    s_score_ready = 1u;
+    return 1u;
+}
+
+uint8_t Clock_ScoringConfirm(uint8_t player)
+{
+    if (!s_score_enabled || !s_score_ready || s_state != CLOCK_SCORING_PENDING) return 0u;
+    if (player == PLAYER_BLACK) s_score_mask |= 1u;
+    else if (player == PLAYER_WHITE) s_score_mask |= 2u;
+    else return 0u;
+    if (s_score_mask == 3u) {
+        s_winner = s_score_b2 >= 2u * CLOCK_SCORE_BLACK_WIN_MIN ? PLAYER_BLACK : PLAYER_WHITE;
+        s_scored = 1u;
+        s_state = CLOCK_GAME_OVER;
+    }
+    return 1u;
+}
+
+uint8_t Clock_ScoringResume(void)
+{
+    if (!s_score_enabled || s_state != CLOCK_SCORING_PENDING) return 0u;
+    clear_scoring();
+    s_pass_count = 0u;
+    s_winner = PLAYER_NONE;
+    s_state = s_score_resume;
+    return 1u;
+}
+
+uint8_t Clock_ScoringFinal(void)
+{
+    return (s_state == CLOCK_GAME_OVER && s_scored) ? 1u : 0u;
 }
 
 uint8_t Clock_GetPassCount(void)

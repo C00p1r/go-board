@@ -131,7 +131,15 @@ unsigned char board[BOARD_H][BOARD_W];  // board[y][x]
 unsigned char cur_x = BOARD_W / 2, cur_y = BOARD_H / 2;
 unsigned char turn = BLACK;
 
+/* Board owns dead marks and the score; the clock only owns game state. */
+static void publish_score(void) {
+    (void)Clock_ScoringUpdate(rule_score_black2(), rule_score_white2());
+}
 void try_place(void) {
+    if (Clock_GetState() == CLOCK_SCORING_PENDING) {
+        if (rule_score_toggle(cur_x, cur_y)) publish_score();
+        return;
+    }
     if (!Clock_IsRunning()) return;  // [棋鐘] 3/7：設定 / 暫停 / 終局時不能下
 
     turn = Clock_GetTurn();          // [棋鐘] 4/7：輪到誰由棋鐘決定（BLACK/WHITE 數值相同）
@@ -163,10 +171,35 @@ void clear_board_on_clock_reset(void) {
     last_state = state;
 }
 
-void render(unsigned char cursor_on) {
+void render(unsigned char cursor_on, unsigned char dead_tick) {
+    unsigned char final_score = Clock_ScoringFinal();
+    unsigned char scoring = (Clock_GetState() == CLOCK_SCORING_PENDING || final_score);
+    if (final_score) cursor_on = 0; /* Final colors must match the counted points; neutral LEDs stay off. */
+    else if (scoring && rule_score_dead(cur_x, cur_y))
+        cursor_on = (dead_tick < 5u); /* Brief green cursor pulse on selected dead stone. */
     for (unsigned char y = 0; y < BOARD_H; y++) {
         for (unsigned char x = 0; x < BOARD_W; x++) {
             unsigned char idx = xy_to_idx(x, y);
+            if (final_score) {
+                /* Final display: owner map, identical colors to normal stones. */
+                unsigned char owner = rule_score_owner(x, y);
+                if (owner == BLACK) ws_set(idx, 0, 0, BRIGHT);
+                else if (owner == WHITE) ws_set(idx, 12, 12, 12);
+                else ws_set(idx, 0, 0, 0); /* Shared/unowned point: not counted. */
+                continue;
+            }
+            if (scoring && rule_score_dead(x, y) && dead_tick >= 25u) {
+                ws_set(idx, 0, 0, 0); /* Dead stone: off for second half of cycle. */
+                continue;
+            }
+            /* During the on phase, dead stones use the same color as live stones. */
+            if (scoring && board[y][x] == EMPTY) {
+                unsigned char owner = rule_score_owner(x, y);
+                if (owner == BLACK) ws_set(idx, 0, 0, 3);
+                else if (owner == WHITE) ws_set(idx, 3, 3, 3);
+                else ws_set(idx, 0, 0, 0);
+                continue;
+            }
             switch (board[y][x]) {
                 case BLACK: ws_set(idx, 0, 0, BRIGHT); break;   // 黑子：藍
                 case WHITE: ws_set(idx, 12, 12, 12);   break;   // 白子：白
@@ -188,19 +221,31 @@ void main(void) {
     btn_init();
     Clock_Init();               // [棋鐘] 6/7：LCD、按鍵 RB1~RB4、蜂鳴器、Timer0（要在 GIE = 1 之前）
     Clock_EnableGoMode(); /* This project interprets clock taps as Pass. */
+    unsigned char scoring_blink_tick = 0u;
+    Clock_EnableScoring();
     __delay_ms(50);
     INTCONbits.GIE = 1;
 
     while (1) {
+        unsigned char previous_state = Clock_GetState();
         unsigned char was_running = Clock_IsRunning();
         unsigned char previous_turn = Clock_GetTurn();
-        unsigned char pass_done;
+        unsigned char pass_done, state;
         Clock_Task();           // [棋鐘] 7/7：讀秒、按鍵、LCD 更新
         clear_board_on_clock_reset();
         /* Clock button has priority over a simultaneous joystick press. */
         pass_done = Clock_ConfirmPass(Clock_PopPressEvent());
         if (pass_done) rule_pass();
-        if (pass_done || !was_running || !Clock_IsRunning() ||
+        state = Clock_GetState();
+        if (state == CLOCK_SCORING_PENDING && previous_state != state) {
+            rule_score_begin();
+            publish_score();
+        } else if (previous_state == CLOCK_SCORING_PENDING && state != previous_state) {
+            if (Clock_ScoringFinal()) rule_score_commit();
+            else rule_score_clear(); /* Resume: original board is untouched. */
+        }
+        if (pass_done || previous_state != state || was_running != Clock_IsRunning() ||
+            (!Clock_IsRunning() && state != CLOCK_SCORING_PENDING) ||
             previous_turn != Clock_GetTurn()) {
             btn_flag = 0;
             btn_lock = 1;
@@ -241,7 +286,11 @@ void main(void) {
         }
 
         /* --- 畫面：游標約 1 秒閃一次 --- */
-        render(tick < 25 && Clock_IsRunning());
+        if (Clock_GetState() != CLOCK_SCORING_PENDING) scoring_blink_tick = 0u;
+        render(tick < 25 && (Clock_IsRunning() || Clock_GetState() == CLOCK_SCORING_PENDING),
+               scoring_blink_tick);
+        if (Clock_GetState() == CLOCK_SCORING_PENDING && ++scoring_blink_tick >= 50u)
+            scoring_blink_tick = 0u;
         if (++tick >= 50) tick = 0;
         __delay_ms(20);
     }

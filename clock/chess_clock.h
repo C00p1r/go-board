@@ -55,6 +55,14 @@ uint8_t Clock_ConfirmPass(uint8_t player);
 /* Optional: only the integrated board enables this after Clock_Init(),
  * before enabling interrupts. Clock_Init() restores original clock mode. */
 void Clock_EnableGoMode(void);
+/* Optional scoring mode; only go_board.X enables it after Go mode. */
+#define CLOCK_SCORE_BLACK_WIN_MIN 44u
+void Clock_EnableScoring(void);
+uint8_t Clock_ScoringUpdate(uint8_t black2, uint8_t white2);
+uint8_t Clock_ScoringConfirm(uint8_t player);
+uint8_t Clock_ScoringResume(void);
+uint8_t Clock_ScoringFinal(void);
+
 /* Explicit, already-confirmed resignation (also usable by future UART code). */
 uint8_t Clock_Resign(uint8_t player);
 uint8_t Clock_GetPassCount(void);
