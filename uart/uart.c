@@ -7,6 +7,7 @@
 #define KATAGO_PATH "katago.exe"
 #define MODEL_PATH  "kata1-b18c384nbt-s9791399168-d4261348054.bin.gz"
 #define CONFIG_PATH "gtp_custom.cfg" // gtp (Go Text Protocol)
+#define MAX_THINK_SECONDS 3 // gtp_custom.cfg has no limit, so KataGo would keep thinking
 
 #define COM_PORT "\\\\.\\COM5"
 #define BAUD_RATE CBR_9600
@@ -114,8 +115,8 @@ int start_katago() {
     siStartInfo.dwFlags |= STARTF_USESTDHANDLES;
     
     char cmdLine[1024];
-    snprintf(cmdLine, sizeof(cmdLine), "\"%s\" gtp -model \"%s\" -config \"%s\"", KATAGO_PATH, MODEL_PATH, CONFIG_PATH);
-    // "katago.exe" gtp -model "kata1-b18c384nbt-s9791399168-d4261348054.bin.gz" -config "gtp_custom.cfg"
+    snprintf(cmdLine, sizeof(cmdLine), "\"%s\" gtp -model \"%s\" -config \"%s\" -override-config maxTime=%d,allowResignation=false", KATAGO_PATH, MODEL_PATH, CONFIG_PATH, MAX_THINK_SECONDS);
+    // "katago.exe" gtp -model "kata1-b18c384nbt-s9791399168-d4261348054.bin.gz" -config "gtp_custom.cfg" -override-config maxTime=3,allowResignation=false
     
     BOOL bSuccess = CreateProcessA(NULL, cmdLine, NULL, NULL, TRUE, 0, NULL, NULL, &siStartInfo, &piProcInfo);
     CloseHandle(hChildStd_OUT_Wr);
@@ -176,12 +177,21 @@ int main(void) {
 		return 1;
 	}
 	
-	char resp[512], cmd[64], pic_input[32], tx_buf[64];
-	int y, x;
+	char resp[512], pic_input[32], tx_buf[64];
 	
 	send_gtp("boardsize 9", resp, sizeof(resp));
 	send_gtp("clear_board", resp, sizeof(resp));
 	send_gtp("komi 5.5", resp, sizeof(resp));
+	if (resp[0] != '=') {
+		printf("!!!!!!!!!! KataGo did not start. Check MODEL_PATH and CONFIG_PATH. !!!!!!!!!!\n");
+		CloseHandle(hSerial);
+		return 1;
+	}
+	
+	// Drop whatever arrived while KataGo was loading, then ask the board to start in sync.
+	PurgeComm(hSerial, PURGE_RXCLEAR);
+	serial_write_text("\r\nhello\r\n");
+	printf("========== Ready. Waiting for pic18f4520... ==========\n");
 	
 	while (1) {
 		if (!serial_read_line(pic_input, sizeof(pic_input))) {
@@ -193,17 +203,28 @@ int main(void) {
 		
 		if (strncmp("play ", pic_input, 5) == 0) {
 			send_gtp(pic_input, resp, sizeof(resp));
+			if (resp[0] == '?') printf("!!!!!!!!!! KataGo refused this move: the two boards are different, start a new game. !!!!!!!!!!\n");
 		} else if (strncmp("genmove ", pic_input, 8) == 0) {
 			send_gtp(pic_input, resp, sizeof(resp));
-			
-			char *ai_move = resp;
-			while (*ai_move == '=' || *ai_move == ' ') ai_move++;
-			snprintf(tx_buf, sizeof(tx_buf), "%s\r\n", ai_move);
-			serial_write_text(tx_buf);
-			
-			send_gtp("undo", resp, sizeof(resp));
+			if (resp[0] == '=') {
+				char *ai_move = resp;
+				while (*ai_move == '=' || *ai_move == ' ') ai_move++;
+				
+				snprintf(tx_buf, sizeof(tx_buf), "%s\r\n", ai_move);
+				serial_write_text(tx_buf);
+				
+				// This is only a hint: take the stone back. allowResignation=false above matters here,
+				// because "resign" puts no stone down and undo would remove a real move.
+				send_gtp("undo", resp, sizeof(resp));
+			}
 		} else if (strcmp("clear_board", pic_input) == 0) {
 			send_gtp("clear_board", resp, sizeof(resp));
+			if (resp[0] == '=') serial_write_text("ready\r\n"); // the board accepts the hint button after this
+		}
+		
+		if (resp[0] == '\0') {
+			printf("!!!!!!!!!! KataGo closed unexpectedly. !!!!!!!!!!\n");
+			break;
 		}
 	}
 	
