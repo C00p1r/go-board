@@ -79,7 +79,8 @@ memset(board,0,sizeof board);rule_score_begin();check_final();CHECK(rule_score_b
 /* A board with 27 black, 27 white, 27 shared points; test both preview and final. */
 for(i=0;i<9;i++){board[i][2]=BLACK;board[i][6]=WHITE;}
 state=CLOCK_SCORING_PENDING;final_flag=0;rule_score_begin();render(0,0);
-CHECK(color(4,4,0,0,0)&&color(0,4,0,0,3)&&color(8,4,3,3,3));
+CHECK(color(4,4,0,0,0)&&color(0,4,0,0,0)&&color(8,4,0,0,0)); /* No territory before confirm. */
+CHECK(color(2,4,0,0,BRIGHT)&&color(6,4,12,12,12));
 check_final();CHECK(rule_score_black2()==54&&rule_score_white2()==54);
 for(i=0;i<81;i++) { board[i/9][i%9]=i<44?BLACK:WHITE; }
 rule_score_begin();check_final();CHECK(rule_score_black2()==88&&rule_score_white2()==74);
