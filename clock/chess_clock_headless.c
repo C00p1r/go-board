@@ -11,6 +11,9 @@
 #if !CLOCK_HW_PRESENT
 
 static ClockState    s_state;
+static uint8_t s_pass_count;
+static uint8_t s_go_mode;
+static Player s_winner;
 static PlayerTimer_t s_untimed;        /* 沒有計時：全部為 0 */
 
 static ClockState turn_after(ClockState state)
@@ -36,6 +39,9 @@ static Player player_of_turn(ClockState state)
 void Clock_Init(void)
 {
     s_state = CLOCK_BLACK_TURN;
+    s_go_mode = 0u;
+    s_pass_count = 0u;
+    s_winner = PLAYER_NONE;
 }
 
 void Clock_ISR(void)
@@ -57,7 +63,36 @@ uint8_t Clock_PopPressEvent(void)
 
 void Clock_ConfirmSwitchTurn(void)
 {
+    if (!Clock_IsRunning()) return;
+    s_pass_count = 0u;
     s_state = turn_after(s_state);
+}
+
+uint8_t Clock_ConfirmPass(uint8_t player)
+{
+    if (!s_go_mode || !Clock_IsRunning() || player != Clock_GetTurn()) return 0u;
+    s_pass_count++;
+    if (s_pass_count >= 2u) s_state = CLOCK_SCORING_PENDING;
+    else s_state = turn_after(s_state);
+    return 1u;
+}
+
+uint8_t Clock_Resign(uint8_t player)
+{
+    if (!s_go_mode || !Clock_IsRunning() || player != Clock_GetTurn()) return 0u;
+    s_winner = player == PLAYER_BLACK ? PLAYER_WHITE : PLAYER_BLACK;
+    s_state = CLOCK_GAME_OVER;
+    return 1u;
+}
+
+void Clock_EnableGoMode(void)
+{
+    s_go_mode = 1u;
+}
+
+uint8_t Clock_GetPassCount(void)
+{
+    return s_pass_count;
 }
 
 void Clock_RejectMove(void)
@@ -71,17 +106,17 @@ uint8_t Clock_GetState(void)
 
 uint8_t Clock_IsRunning(void)
 {
-    return 1u;
+    return (s_state == CLOCK_BLACK_TURN || s_state == CLOCK_WHITE_TURN) ? 1u : 0u;
 }
 
 uint8_t Clock_GetTurn(void)
 {
-    return (uint8_t)player_of_turn(s_state);
+    return Clock_IsRunning() ? (uint8_t)player_of_turn(s_state) : (uint8_t)PLAYER_NONE;
 }
 
 uint8_t Clock_GetWinner(void)
 {
-    return (uint8_t)PLAYER_NONE;
+    return (uint8_t)s_winner;
 }
 
 const PlayerTimer_t *Clock_GetPlayerTimer(uint8_t player)
