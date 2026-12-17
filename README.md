@@ -1,6 +1,8 @@
 # PIC18F 智慧 LED 圍棋棋盤（微算機期末專題 第 38 組）
 
 PIC18F4520 + XC8。9×9 WS2812B 棋盤、搖桿落子、規則判斷（提子／禁著點／打劫）、I2C LCD 棋鐘與提示音；進階：UART 接 KataGo、SD 卡存棋譜。
+<img width="3072" height="4080" alt="image" src="https://github.com/user-attachments/assets/2c740655-5435-479a-a600-217d75e0e66d" />
+<img width="2160" height="2881" alt="image" src="https://github.com/user-attachments/assets/cd6f74f7-54b8-422d-ad95-63ad89d3b2cb" />
 
 > **全組只燒 `go_board.X`。** 其他 `.X` 是各模組自己的單機測試專案。
 
